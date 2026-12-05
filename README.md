@@ -1,0 +1,98 @@
+# uu-enhance (macOS)
+
+对 **UURemote.app**（网易 UU远程 macOS 客户端 4.50.0，bundle `com.netease.uuremote`）做本地增强。
+Windows 版是 `version.dll` 侧载；macOS 没有这个机制，改成 **dylib 注入 + 离线 Mach-O 补丁 + 重签**。
+
+> 本目录与 `../uu-enhance`（Windows 版）是同一目标的两套实现，互不影响。
+
+## 现状
+
+| 能力 | 状态 |
+| --- | --- |
+| dylib 注入（headerpad 插 `LC_LOAD_DYLIB` + ad-hoc 重签） | ✅ 已跑通 |
+| 运行时改 `__TEXT` 机器码 | ❌ arm64 全部失败（见下），改走离线补丁 |
+| 离线 Mach-O 补丁工具链（`tools/machopatch.py` / `patchsig.py`） | ✅ 已跑通 |
+| 会员伪装（画质/帧率/码率上限放开） | ✅ 已跑通（本地 MITM + 验签补丁） |
+| 被控期间仍可远控 | ⏳ 未做（mac 版 UI 层与 Windows 版不同，需重新定位） |
+
+## 快速开始
+
+```bash
+bash scripts/build.sh                 # 编 libuuenhance.dylib（arm64 + x86_64 lipo）
+bash scripts/install.sh               # 装副本 + 注入 + 打验签补丁 + 重签
+bash scripts/member-spoof.sh start    # 生证书、起本地 MITM、注入 Clash 规则、重开 App
+bash scripts/member-spoof.sh status
+bash scripts/member-spoof.sh stop     # 全还原
+```
+
+`/Applications/UURemote.app` 属于 root 时，`install.sh` 不会去改它，而是在
+`~/Applications/UURemote-enhanced.app` 打一份副本（同一 bundle id，两份共存）。
+
+```bash
+tail -f /tmp/uuenhance.log                                        # 注入日志
+bash scripts/uninstall.sh ~/Applications/UURemote-enhanced.app    # 回滚
+```
+
+## 目录
+
+```
+src/
+  dylib.c      入口（constructor）：按 UUE_MODE 决定跑清点/自检/功能
+  apphook.m    SMAppService.status 恒 enabled（压掉重签后的 1001）
+  features.c   功能模块入口
+  nethook.m    NSURLProtocol 抓包/改写（对会员接口无效，会员走本地 MITM）
+  hook.c/.h    arm64 内联挂钩（16 字节远跳 + 跳板重编码）、objc swizzle、u32 打补丁
+  inventory.c  运行时清点：ObjC 类/方法/ivar + __swift5_types，写 dump
+  probe.c      按 isa 扫堆找实例（实验性）
+  util.h       日志（文件 + os_log，UUE_LOG 可指定路径）
+tools/
+  machoslice.py  瘦/fat Mach-O 解析：sections / strings / hex / rva2off
+  machopatch.py  离线改机器码：strings / hex / patch（带原文校验）/ verify
+  patchsig.py    把 SecKeyVerifySignature 调用点钉成返回 true
+  add_dylib.py   往 headerpad 里原地插入/移除 LC_LOAD_DYLIB
+  xref_arm64.py  ADRP+ADD 字符串交叉引用扫描
+  mitm/mitm.py   本地 MITM：CONNECT → 自签证书 → 透传 + 改写会员 JSON
+  pyvendor/      随包 PyYAML（改 Clash 配置用）
+scripts/
+  build.sh install.sh uninstall.sh
+  gen-certs.sh      生成本地 CA / 叶子证书
+  member-spoof.sh   会员伪装一键起停
+  uuenhance.entitlements
+docs-member.md    会员伪装的接口、字段、坑
+```
+
+## 关键技术结论（都是实机跑出来的）
+
+| 项 | 结果 |
+| --- | --- |
+| 往 headerpad 插 `LC_LOAD_DYLIB` | 成功（x86_64 剩 312B、arm64 剩 328B，补丁 56B） |
+| ad-hoc 重签后启动 | 成功；`disable-library-validation` 必需，`--options runtime` 不能加 |
+| 运行时清点 | 46,435 个 ObjC 类（焦点 2,555），dump 4.19 MB / 78,388 行 |
+| 运行时改 `__TEXT`（mprotect / mach_vm_protect / mach_vm_write） | **全部失败**（EACCES / protection failure / SIGBUS），去签名、lldb 下也一样 → 只能离线改文件 |
+| 离线补丁 | 成功：arm64 `add w0,w0,#7`→`#77`，输出 8→78，重签后可运行 |
+| 会员接口改 body 但界面不变 | 回包带 `x-param-sign`（RSA-2048），客户端验签不过就丢包 → 需 `patchsig.py` |
+| 重签后连不上（错误码 1001） | `SMAppService` 不认 ad-hoc → `src/apphook.m` 兜住 |
+| 重签后弹钥匙串密码 | ACL 绑原签名 → 删一次 `NTES-NRD-MAC#member_permission_cache_device_secret` 即可 |
+
+## 会员伪装（已跑通）
+
+```bash
+bash scripts/member-spoof.sh start
+bash scripts/member-spoof.sh stop
+```
+
+会员档位来自 `GET /api/v1/user/info` 与 `GET /api/v1/member/entitlements`：本地快照虽是
+CryptoKit AES-GCM 加密，但下行是明文 JSON，用本地中间人把 `member_type` 改成 2、
+`expired_at` 改成 2100、23 个 feature 全部放开即可。
+
+回包带 `x-param-sign` 签名，客户端验不过会把改过的 body 丢掉，所以 `install.sh` 里还会跑
+`tools/patchsig.py` 把 `SecKeyVerifySignature` 的调用点钉成 `mov w0,#1`。
+细节与字段表见 [`docs-member.md`](docs-member.md)。
+
+## 注意
+
+- 改的是 `Contents/MacOS/UURemote` 本体，官方升级后要重跑 `install.sh` + `member-spoof.sh start`。
+- 副本用 ad-hoc 签名，首次打开若提示「无法验证开发者」，右键打开。
+- MITM 必须常驻：App 每次拉权益都会覆盖本地快照，关掉就回免费档。
+- `certs/` 与 `build/` 不入库（含私钥），证书用 `scripts/gen-certs.sh` 现生。
+- 服务端仍按账号判多通道/国际连接，本地只能放开「本机允许什么」。

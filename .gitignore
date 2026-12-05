@@ -1,0 +1,10 @@
+# 构建产物
+build/
+
+# 本地 MITM 证书（含私钥，绝不入库；用 scripts/gen-certs.sh 现生）
+certs/
+
+# 安装备份与系统垃圾
+*.orig
+*.uu-enhance.orig
+.DS_Store

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# 给已安装的 UURemote.app 装上 uu-enhance（注入 dylib + 重签），可回滚。
+# 用法：bash scripts/install.sh [App 路径]（默认 /Applications/UURemote.app）
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+APP=${1:-/Applications/UURemote.app}
+BAK="$APP.uu-enhance.orig"
+# 系统装的应用通常属于 root，普通用户改不动。改不动就退到 ~/Applications 做一份
+# 打好的副本（同一个 bundle id，两份可共存，原版完全不动）。
+if [ ! -w "$APP/Contents" ]; then
+  ALT="$HOME/Applications/UURemote-enhanced.app"
+  echo "目标不可写（多半是 root 装的），改用副本：${ALT}"
+  rm -rf "$ALT"
+  cp -R "$APP" "$ALT"
+  APP="$ALT"
+  BAK="$APP.uu-enhance.orig"
+  rm -rf "$BAK"; cp -R "$APP" "$BAK"
+fi
+DYLIB="$ROOT/build/libuuenhance.dylib"
+EXP="$ROOT/scripts/uuenhance.entitlements"
+
+[ -d "$APP" ] || { echo "找不到 ${APP}"; exit 1; }
+[ -f "$DYLIB" ] || { echo "先跑 bash scripts/build.sh"; exit 1; }
+
+if [ -d "$BAK" ]; then
+  echo "已存在备份 ${BAK}（重复安装会基于备份重建）"
+else
+  echo "备份原版 -> ${BAK}"
+  cp -R "$APP" "$BAK"
+  xattr -cr "$BAK" 2>/dev/null || true
+fi
+
+echo "同步原版文件 -> 工作副本"
+rsync -a --delete "$BAK/" "$APP/"
+
+echo "放入 dylib"
+mkdir -p "$APP/Contents/Frameworks"
+cp "$DYLIB" "$APP/Contents/Frameworks/libuuenhance.dylib"
+codesign --force --sign - "$APP/Contents/Frameworks/libuuenhance.dylib"
+
+echo "注入加载项"
+python3 tools/add_dylib.py "$APP/Contents/MacOS/UURemote" @rpath/libuuenhance.dylib
+
+# 让客户端的响应验签恒通过（服务端回包带 x-param-sign，改过的 body 否则会被丢掉）
+python3 tools/patchsig.py patch "$APP/Contents/MacOS/UURemote" || true
+
+echo "重签（ad-hoc，带关闭库校验与 JIT 权限）"
+codesign --force --deep --sign - --entitlements "$EXP" "$APP"
+codesign --verify --deep --verbose=2 "$APP"
+
+echo
+echo "完成。启动方式："
+echo "  open \"$APP\"                      # 正常启动（默认 observe 模式，只写日志）"
+echo "  UUE_MODE=patch open \"$APP\"        # 启用已定位的功能补丁"
+echo "日志：/tmp/uuenhance.log    清点：UUE_DUMP=1 启动后写 /tmp/uuenhance-dump.txt"
+echo "卸载：bash scripts/uninstall.sh \"$APP\""
