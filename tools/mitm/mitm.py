@@ -38,9 +38,13 @@ def grant_limit(lim):
     if "enable" in out or not out:
         out["enable"] = True
     if "quality" in out:
-        out["quality"] = ["general", "high", "ultra", "original"]
+        # 客户端画质枚举（见 zh-Hans Localizable：auto/speed/normal/highDefinition/blue/original）
+        # 服务端下发的免费档是 general，VIP 侧的具体 token 文档没写，这里把两套命名全给，
+        # 客户端按自己的 token 取交集命中即可。
+        out["quality"] = ["auto", "general", "speed", "normal", "highDefinition",
+                          "high", "blue", "bluray", "ultra", "original"]
     if "fps" in out:
-        out["fps"] = [30, 60, 90, 120, 144]
+        out["fps"] = [30, 60, 90, 120, 144, 165]
     if "max_bitrate" in out:
         out["max_bitrate"] = 100000000
     if "max_total_speed" in out:
@@ -53,7 +57,9 @@ def grant_limit(lim):
     return out
 
 def spoof_user_info(d):
-    data = d.get("data") or {}
+    data = d.get("data")
+    if not isinstance(data, dict):
+        return []
     changed = []
     if os.environ.get("UUE_TAG"):
         data["nickname"] = os.environ["UUE_TAG"]; changed.append("nickname")
@@ -71,7 +77,9 @@ def spoof_user_info(d):
     return changed
 
 def spoof_entitlements(d):
-    data = d.get("data") or {}
+    data = d.get("data")
+    if not isinstance(data, dict):
+        return []
     changed = []
     data["version"] = int(data.get("version") or 0) + 1
     data["checkpoint_at"] = int(NOW)
@@ -84,12 +92,15 @@ def spoof_entitlements(d):
         if os.environ.get("UUE_STRICT"):
             base["start_time"] = base.get("start_time")
             base["end_time"] = base.get("end_time")
+            base["limit"] = grant_limit(base.get("limit") or {})
+            feat["periods"] = [base]
         else:
-            base["start_time"] = base.get("start_time") or (NOW - 86400)
-            base["end_time"] = FAR
-            base["grant_type"] = 2
-        base["limit"] = grant_limit(base.get("limit") or {})
-        feat["periods"] = [base]
+            # 给两条周期：grant_type=1（正式购买）与 2（赠送/试用），哪种语义被客户端认都成立。
+            lim = grant_limit(base.get("limit") or {})
+            feat["periods"] = [
+                {"start_time": NOW - 86400, "end_time": FAR, "grant_type": 1, "limit": dict(lim)},
+                {"start_time": NOW - 86400, "end_time": FAR, "grant_type": 2, "limit": dict(lim)},
+            ]
         changed.append(name)
     data["features"] = feats
     d["data"] = data
@@ -100,6 +111,8 @@ def maybe_rewrite(host, path, body):
     try:
         obj = json.loads(body)
     except Exception:
+        return body
+    if not isinstance(obj, dict):
         return body
     if os.environ.get("UUE_BREAK") and os.environ["UUE_BREAK"] in path:
         log(f"  打断 {path}")
@@ -232,6 +245,16 @@ def handle(conn, addr):
                 enc = dict((k.lower(), v) for k, v in re.findall(r"([A-Za-z-]+): *([^\r\n]+)", htxt)).get("content-encoding")
                 first = htxt.split("\r\n")[0][:60]
                 log("  REQHDR " + path + " inm=" + str(reqh.get("if-none-match")) + " ae=" + str(reqh.get("accept-encoding")))
+                if os.environ.get("UUE_DUMP_HDRS"):
+                    try:
+                        hd = os.environ.get("UUE_MITM_HDRS", "/tmp/uu-mitm/hdrs")
+                        os.makedirs(hd, exist_ok=True)
+                        fn = (host + path).strip("/").replace("/", "_").replace("?", "_")[:80]
+                        with open(os.path.join(hd, fn + ".txt"), "w") as hf:
+                            for k, v in reqh.items():
+                                hf.write(f"{k}: {v}\n")
+                    except Exception:
+                        pass
                 log("  STATUS " + first + " enc=" + str(enc))
                 log("  HDRS " + " | ".join(htxt.split("\r\n")[1:])[:900])
             newbody = maybe_rewrite(host, path, rbody2)

@@ -12,7 +12,7 @@ Windows 版是 `version.dll` 侧载；macOS 没有这个机制，改成 **dylib 
 | dylib 注入（headerpad 插 `LC_LOAD_DYLIB` + ad-hoc 重签） | ✅ 已跑通 |
 | 运行时改 `__TEXT` 机器码 | ❌ arm64 全部失败（见下），改走离线补丁 |
 | 离线 Mach-O 补丁工具链（`tools/machopatch.py` / `patchsig.py`） | ✅ 已跑通 |
-| 会员伪装（画质/帧率/码率上限放开） | ✅ 已跑通（本地 MITM + 验签补丁） |
+| 画质 / 帧率 / 码率切换 | ✅ 已跑通（2026-12-08 实机确认）：先清钥匙串里的会员权限缓存，再起 MITM，会话内切画质/帧率不再弹开通提示 |
 | 被控期间仍可远控 | ⏳ 未做（mac 版 UI 层与 Windows 版不同，需重新定位） |
 
 ## 快速开始
@@ -20,8 +20,9 @@ Windows 版是 `version.dll` 侧载；macOS 没有这个机制，改成 **dylib 
 ```bash
 bash scripts/build.sh                 # 编 libuuenhance.dylib（arm64 + x86_64 lipo）
 bash scripts/install.sh               # 装副本 + 注入 + 打验签补丁 + 重签
-bash scripts/member-spoof.sh start    # 生证书、起本地 MITM、注入 Clash 规则、重开 App
-bash scripts/member-spoof.sh status
+bash scripts/member-spoof.sh start    # 生证书、起本地 MITM、注入 Clash 规则、清会员缓存、重开 App
+bash scripts/member-spoof.sh status   # CA(按指纹) / MITM / Clash 规则 / 会员缓存 四行状态
+bash scripts/member-spoof.sh reset-cache   # 只清会员权限缓存（权益不生效时先跑这个）
 bash scripts/member-spoof.sh stop     # 全还原
 ```
 
@@ -73,8 +74,11 @@ docs-member.md    会员伪装的接口、字段、坑
 | 会员接口改 body 但界面不变 | 回包带 `x-param-sign`（RSA-2048），客户端验签不过就丢包 → 需 `patchsig.py` |
 | 重签后连不上（错误码 1001） | `SMAppService` 不认 ad-hoc → `src/apphook.m` 兜住 |
 | 重签后弹钥匙串密码 | ACL 绑原签名 → 删一次 `NTES-NRD-MAC#member_permission_cache_device_secret` 即可 |
+| 改了接口回包、UI 显示 VIP，但切画质/帧率仍弹「免费领取 3 天 VIP」 | 客户端把权益另存在钥匙串条目 `NTES-NRD-MAC#member_permission_cache_device_secret` 里，**只改回包不清缓存等于没改**；`member-spoof.sh start` 现在每次先删缓存再拉起 App |
+| MITM 起来后所有接口 `SSLEOFError`、App 报「无法连接至服务器」 | 叶子证书 3650 天，超过 Apple 的 825 天上限，系统判 `-67901 Certificate exceeds maximum temporal validity period`；`gen-certs.sh` 已改成 397 天，并会自动识别旧证书重生成 |
+| 同名 CA 换了指纹仍被判「已信任」 | `member-spoof.sh` 的 `ca_trusted` 改成按 SHA-256 指纹比对，不再只看 CN |
 
-## 会员伪装（已跑通）
+## 会员伪装（历史实现记录）
 
 ```bash
 bash scripts/member-spoof.sh start
@@ -94,5 +98,9 @@ CryptoKit AES-GCM 加密，但下行是明文 JSON，用本地中间人把 `memb
 - 改的是 `Contents/MacOS/UURemote` 本体，官方升级后要重跑 `install.sh` + `member-spoof.sh start`。
 - 副本用 ad-hoc 签名，首次打开若提示「无法验证开发者」，右键打开。
 - MITM 必须常驻：App 每次拉权益都会覆盖本地快照，关掉就回免费档。
+- 权益缓存与接口回包是两套：改回包只改到「展示」，要清钥匙串里的
+  `NTES-NRD-MAC#member_permission_cache_device_secret` 才会重新按回包算权益。
+- 叶子证书有效期必须 ≤ 825 天（Apple 硬限制），换证书后记得重装信任。
+- 切画质/帧率的判定发生在**客户端本地**（点一下不会发新请求），所以判断依据只有缓存里的权益快照。
 - `certs/` 与 `build/` 不入库（含私钥），证书用 `scripts/gen-certs.sh` 现生。
 - 服务端仍按账号判多通道/国际连接，本地只能放开「本机允许什么」。

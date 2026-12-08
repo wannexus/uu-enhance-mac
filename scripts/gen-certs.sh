@@ -7,9 +7,22 @@ DIR=certs
 FORCE=${1:-}
 mkdir -p "$DIR"
 
+LEAF_DAYS=397   # Apple 强制：TLS 叶子证书有效期不得超过 825 天（macOS 10.15+ / iOS 13+）
+
 if [ -f "$DIR/ca.pem" ] && [ -f "$DIR/leaf.pem" ] && [ "$FORCE" != "--force" ]; then
-  echo "证书已存在：$DIR/{ca,leaf}.pem（要重造就加 --force）"
-  exit 0
+  # 老版本脚本生成的叶子是 3650 天，会被系统判 -67901 Certificate exceeds maximum
+  # temporal validity period，表现为 App 里所有接口 SSLEOFError / 无法连接服务器。
+  nb=$(openssl x509 -in "$DIR/leaf.pem" -noout -startdate | sed 's/notBefore=//')
+  na=$(openssl x509 -in "$DIR/leaf.pem" -noout -enddate | sed 's/notAfter=//')
+  nb_s=$(date -j -f "%b %d %H:%M:%S %Y %Z" "$nb" +%s 2>/dev/null || echo 0)
+  na_s=$(date -j -f "%b %d %H:%M:%S %Y %Z" "$na" +%s 2>/dev/null || echo 0)
+  span_days=$(( (na_s - nb_s) / 86400 ))
+  if [ "$span_days" -gt 825 ]; then
+    echo "现有叶子证书有效期 ${span_days} 天，超过 Apple 的 825 天上限，正在重新生成…"
+  else
+    echo "证书已存在：$DIR/{ca,leaf}.pem（有效期 ${span_days} 天，要重造就加 --force）"
+    exit 0
+  fi
 fi
 
 echo "生成 CA…"
@@ -33,7 +46,7 @@ openssl req -newkey rsa:2048 -nodes \
 
 openssl x509 -req -in "$DIR/leaf.csr" \
   -CA "$DIR/ca.pem" -CAkey "$DIR/ca.key" -CAcreateserial \
-  -days 3650 -extfile "$DIR/leaf.ext" -out "$DIR/leaf.pem" 2>/dev/null
+  -days "$LEAF_DAYS" -extfile "$DIR/leaf.ext" -out "$DIR/leaf.pem" 2>/dev/null
 
 rm -f "$DIR/leaf.csr" "$DIR/leaf.ext" "$DIR/ca.srl"
 chmod 600 "$DIR"/*.key

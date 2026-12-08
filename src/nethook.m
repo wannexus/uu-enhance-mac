@@ -327,8 +327,17 @@ static void install_cf_probe(void) {
 }
 
 void uue_net_start(const char* mode) {
+    (void)mode;
     const char* net = uue_env("UUE_NET", NULL);
-    if (!net) net = (mode && strcmp(mode, "patch") == 0) ? "patch" : "log";
+    // 默认关闭：往 App 的 NSURLSessionConfiguration 里塞自定义 NSURLProtocol 会把
+    // URLSessionWebSocketTask 弄坏 —— 信令通道 wss://sig-*.nrd.nie.163.com 连不上，
+    // 主界面就一直挂「无法连接至服务器 错误码：1001，请检查网络配置」，切画质这类
+    // 走信令的操作也会报错。会员伪装的主路径是 tools/mitm/mitm.py（回包改写），
+    // 这一层只作 UUE_NET=log / patch 时的手动排查工具。
+    if (!net) {
+        uue_log("网络层：默认关闭（会员伪装走 MITM；需要抓包再设 UUE_NET=log）");
+        return;
+    }
     if (strcmp(net, "off") == 0) {
         uue_log("网络层：关闭");
         return;

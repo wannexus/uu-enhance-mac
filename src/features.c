@@ -62,10 +62,14 @@ static void* scan_waiter(void* arg) {
 }
 
 void uue_jsonhook_install(void);
+void uue_diag_start(void);
 void uue_poke_ui(void);
 
 void uue_install_features(const char* mainImage) {
     (void)mainImage;
+    if (uue_flag("UUE_DIAG")) {
+        uue_diag_start();
+    }
     if (uue_flag("UUE_POKE")) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ uue_poke_ui(); });
     }
@@ -85,6 +89,6 @@ void uue_install_features(const char* mainImage) {
         uue_probe_member();
         return;
     }
-    uue_apphook_start();
+    if (!uue_flag("UUE_NO_APPHOOK")) uue_apphook_start();
     uue_net_start(mode);
 }

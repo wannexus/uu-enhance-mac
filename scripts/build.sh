@@ -9,7 +9,7 @@ mkdir -p "$OUT"
 CFLAGS=(-dynamiclib -O2 -fPIC -fobjc-arc -Wall -Wextra -Wno-unused-parameter
         -mmacosx-version-min=11.0 -install_name @rpath/libuuenhance.dylib
         -framework Foundation -framework AppKit -lc++ -Wl,-undefined,dynamic_lookup)
-SRCS=(src/dylib.c src/features.c src/hook.c src/inventory.c src/nethook.m src/jsonhook.m src/apphook.m src/uipoke.m src/probe.c)
+SRCS=(src/dylib.c src/features.c src/hook.c src/inventory.c src/nethook.m src/jsonhook.m src/apphook.m src/diag.m src/uipoke.m src/probe.c)
 
 build_arch() {
   local arch=$1
