@@ -72,7 +72,7 @@ docs-member.md    会员伪装的接口、字段、坑
 | 运行时改 `__TEXT`（mprotect / mach_vm_protect / mach_vm_write） | **全部失败**（EACCES / protection failure / SIGBUS），去签名、lldb 下也一样 → 只能离线改文件 |
 | 离线补丁 | 成功：arm64 `add w0,w0,#7`→`#77`，输出 8→78，重签后可运行 |
 | 会员接口改 body 但界面不变 | 回包带 `x-param-sign`（RSA-2048），客户端验签不过就丢包 → 需 `patchsig.py` |
-| 重签后连不上（错误码 1001） | `SMAppService` 不认 ad-hoc → `src/apphook.m` 兜住 |
+| 重签后连不上（错误码 1001） | 两层原因：①`SMAppService` 不认 ad-hoc——`src/apphook.m` 已兜（接管工厂方法并给 `MainAppService` 等子类实例补钩），红条从「登录项与扩展」那条变成「请检查网络配置」；②`UURemoteDaemon`（root 常驻）用 `certificate leaf[subject.OU] = "PU9BNSBJW7"` 校验 XPC 客户端（日志 `Peer connection was rejected by the listener`），ad-hoc 与自签都不满足 → 红条仍在，但不影响远控会话与会员伪装 |
 | 重签后弹钥匙串密码 | ACL 绑原签名 → 删一次 `NTES-NRD-MAC#member_permission_cache_device_secret` 即可 |
 | 改了接口回包、UI 显示 VIP，但切画质/帧率仍弹「免费领取 3 天 VIP」 | 客户端把权益另存在钥匙串条目 `NTES-NRD-MAC#member_permission_cache_device_secret` 里，**只改回包不清缓存等于没改**；`member-spoof.sh start` 现在每次先删缓存再拉起 App |
 | MITM 起来后所有接口 `SSLEOFError`、App 报「无法连接至服务器」 | 叶子证书 3650 天，超过 Apple 的 825 天上限，系统判 `-67901 Certificate exceeds maximum temporal validity period`；`gen-certs.sh` 已改成 397 天，并会自动识别旧证书重生成 |
@@ -92,6 +92,13 @@ CryptoKit AES-GCM 加密，但下行是明文 JSON，用本地中间人把 `memb
 回包带 `x-param-sign` 签名，客户端验不过会把改过的 body 丢掉，所以 `install.sh` 里还会跑
 `tools/patchsig.py` 把 `SecKeyVerifySignature` 的调用点钉成 `mov w0,#1`。
 细节与字段表见 [`docs-member.md`](docs-member.md)。
+
+## 已知问题
+- ad-hoc 重签后主界面仍有「无法连接至服务器 错误码：1001」红条：`UURemoteDaemon` 按 teamID
+  `PU9BNSBJW7` 校验 XPC 客户端，ad-hoc/自签证书都过不了（用 `openssl` 自签一张
+  `OU=PU9BNSBJW7` 的代码签名证书重签，`codesign -R='certificate leaf[subject.OU] = "PU9BNSBJW7"'`
+  能通过，但 `SMAppService` 的后台项检查仍不过）。实测不影响远控与会员伪装。
+- 服务端仍按账号判多通道/国际连接（对端 reject），本地只能放开「本机允许什么」。
 
 ## 注意
 
