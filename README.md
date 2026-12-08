@@ -29,6 +29,43 @@ bash scripts/member-spoof.sh stop     # 全还原
 `/Applications/UURemote.app` 属于 root 时，`install.sh` 不会去改它，而是在
 `~/Applications/UURemote-enhanced.app` 打一份副本（同一 bundle id，两份共存）。
 
+## 持久化（重启 / 关终端 / 官方升级后继续生效）
+
+手动 `member-spoof.sh start` 只在当前会话有效：终端一关 MITM 就死，登录后先开 App 会读到旧的
+免费档权益缓存，官方升级又会把注入覆盖掉。持久化分两层：
+
+```bash
+bash scripts/persist.sh install              # 用户态，免密码
+sudo bash scripts/persist.sh root-install    # 强化，要输一次密码
+bash scripts/persist.sh status               # 逐层状态
+bash scripts/persist.sh uninstall            # 拆掉（root 部分加 sudo 再跑一次）
+```
+
+**用户态（`install`）**
+
+| 层 | 做法 | 解决什么 |
+| --- | --- | --- |
+| `com.uuenhance.mitm` | LaunchAgent + `KeepAlive`，跑 `tools/mitm/mitm.py 8899` | 关终端 / 崩溃后立即重起 |
+| `com.uuenhance.bootstrap` | 登录时：等端口 → 注入 Clash 规则（重试 30s）→ 清权益缓存 → 拉起 App | 开机后自动生效，不会退回免费档 |
+| `com.uuenhance.watch` | 每 15 分钟比对 `/Applications/UURemote.app` 的 `CFBundleVersion` | 官方升级后自动重新注入 + 重签 + 重开 |
+| Clash Verge `enable_auto_launch: true` | 改 `verge.yaml` | 重启后 Clash 与规则都在 |
+| `~/Applications/启动 UU远程（增强）.app` | AppleScript 壳，调 `persist.sh launch` | 手动启动也先清缓存，不会踩旧快照 |
+
+所有运行期文件复制到 `~/Library/Application Support/uu-enhance/`（含证书、dylib、工具），
+仓库搬走或删除都不影响。
+
+**强化（`root-install`，不再依赖 Clash）**
+
+| 层 | 做法 |
+| --- | --- |
+| `/etc/hosts` | `127.0.0.1 api.nrd.nie.163.com`（带 `# uu-enhance-begin/end` 标记，便于整块删除） |
+| `/Library/LaunchDaemons/com.uuenhance.mitm443.plist` | root 在 **443** 跑同一个 MITM（透明 TLS 模式，客户端直连 127.0.0.1:443，不需要代理） |
+| `/Library/Keychains/System.keychain` | CA 装进系统钥匙串，对所有用户与 App 生效 |
+
+透明模式的实现要点：端口 443 上先 `MSG_PEEK` 看首字节，`0x16`（TLS ClientHello）就直接当 TLS
+服务器，Host 头里的端口为监听端口时纠正成 443；上游 IP **不能**用 `getaddrinfo`（hosts 已经把域名
+指向本地），改用 `dns_query()` 走 223.5.5.5 / 119.29.29.29 拿真实 A 记录，结果缓存 300s。
+
 ```bash
 tail -f /tmp/uuenhance.log                                        # 注入日志
 bash scripts/uninstall.sh ~/Applications/UURemote-enhanced.app    # 回滚
@@ -58,6 +95,7 @@ scripts/
   build.sh install.sh uninstall.sh
   gen-certs.sh      生成本地 CA / 叶子证书
   member-spoof.sh   会员伪装一键起停
+  persist.sh        持久化：LaunchAgent / LaunchDaemon / hosts / 系统 CA
   uuenhance.entitlements
 docs-member.md    会员伪装的接口、字段、坑
 ```

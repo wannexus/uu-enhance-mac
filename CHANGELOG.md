@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.1 — 2026-12-08
+
+### 新增：持久化（重启 / 关终端 / 官方升级后继续生效）
+
+- 新增 `scripts/persist.sh`：`install` / `root-install` / `bootstrap` / `launch` / `watch` / `status` / `uninstall`。
+- 用户态三个 LaunchAgent：`com.uuenhance.mitm`（KeepAlive 常驻 8899）、
+  `com.uuenhance.bootstrap`（登录后等端口 → 注规则 → 清权益缓存 → 拉 App）、
+  `com.uuenhance.watch`（每 15 分钟比对官方 `CFBundleVersion`，升级后自动重注入）。
+- 运行期资产复制到 `~/Library/Application Support/uu-enhance/`，仓库移动/删除不影响。
+- `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
+- 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
+
+### 新增：透明 TLS 模式（不依赖 Clash）
+
+- `tools/mitm/mitm.py` 现在同时支持：`CONNECT` 代理模式、443 透明模式（`MSG_PEEK` 首字节 `0x16` 判定）、
+  `UUE_BIND` 绑定地址、`UUE_CERT_DIR` 证书目录、`UUE_TRACE` 分段计时。
+- 修 `Host: host:8899` 导致上游连错端口（`port == LISTEN_PORT` 时纠正成 443）。
+- 修透明模式下上游 IP 解析：不能用 `getaddrinfo`（hosts 已指向本地），改为
+  `dns_query()` + `resolve_real()` 走公共 DNS 取真实 A 记录并缓存。
+- `root-install` 提供 `/etc/hosts` + `com.uuenhance.mitm443`（root，占 443）+ 系统钥匙串 CA。
+
 ## 0.2.0 — 2026-12-08
 
 ### 修复：会员伪装「更新后失效」
