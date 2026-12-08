@@ -12,6 +12,15 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 新增：图形界面安装包（给不碰终端的人）
+
+- `packaging/` + `packaging/build-app.sh`：产出 `UU增强助手.app` 与 `UU增强助手-<版本>.dmg`。
+- 菜单五项：一键安装并启动 / 重启增强版（清缓存）/ 查看当前状态 / 加强（不依赖 Clash，弹密码框）/
+  完全卸载；全部走 `Resources/scripts/assistant-run.sh`，不要求用户开终端。
+- 应用内自带 `tools/`、`build/libuuenhance.dylib`、`certs/`、`scripts/`，DMG 拷到任意 Mac 双击可用；
+  资源只读没关系，运行期全部复制到 `~/Library/Application Support/uu-enhance/`。
+- 附带 `使用说明.txt`（小白版步骤 + 常见问题）、自绘图标 `packaging/uu-enhance.icns`。
+
 ### 新增：透明 TLS 模式（不依赖 Clash）
 
 - `tools/mitm/mitm.py` 现在同时支持：`CONNECT` 代理模式、443 透明模式（`MSG_PEEK` 首字节 `0x16` 判定）、

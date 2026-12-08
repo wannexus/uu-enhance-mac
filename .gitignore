@@ -8,3 +8,5 @@ certs/
 *.orig
 *.uu-enhance.orig
 .DS_Store
+
+dist/

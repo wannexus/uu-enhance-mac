@@ -29,6 +29,22 @@ bash scripts/member-spoof.sh stop     # 全还原
 `/Applications/UURemote.app` 属于 root 时，`install.sh` 不会去改它，而是在
 `~/Applications/UURemote-enhanced.app` 打一份副本（同一 bundle id，两份共存）。
 
+## 给不想碰终端的人：UU增强助手.app
+
+`dist/UU增强助手-<版本>.dmg`（构建：`bash packaging/build-app.sh`）里是图形界面版本，
+双击打开就是一份中文菜单，不需要命令行：
+
+| 菜单项 | 做什么 |
+| --- | --- |
+| 一键安装并启动 | 装增强副本 → 生成并信任本地证书 → 后台 MITM 常驻 → 登录自启 → 打开 App |
+| 重启增强版（清缓存） | 权益没生效时用：杀 App → 清钥匙串权益缓存 → 重开 |
+| 查看当前状态 | CA / MITM / 443 守护 / hosts / Clash 规则 / 副本版本 / 权益缓存，逐行看 |
+| 加强：不依赖 Clash（需要密码） | 弹系统密码框，做 hosts + 443 守护 + 系统钥匙串三件事 |
+| 完全卸载 | 清后台服务、自启、副本、缓存、CA；原版 App 不动 |
+
+应用本身是 ad-hoc 签名（没有苹果开发者证书），首次打开要右键 → 打开。里面已经塞齐运行期资源
+（`tools/`、`build/libuuenhance.dylib`、`certs/`、`scripts/`），拷到任何 Mac 上双击即可用。
+
 ## 持久化（重启 / 关终端 / 官方升级后继续生效）
 
 手动 `member-spoof.sh start` 只在当前会话有效：终端一关 MITM 就死，登录后先开 App 会读到旧的

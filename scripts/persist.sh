@@ -16,12 +16,19 @@ set -uo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${PORT:-8899}
-SUPPORT="$HOME/Library/Application Support/uu-enhance"
-LA="$HOME/Library/LaunchAgents"
+# sudo 下调起时 HOME 会变成 /var/root，root 部分要落回真实用户的支持目录
+if [ "$(id -u)" = "0" ] && [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
+  REAL_HOME=$(/usr/bin/dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory 2>/dev/null | awk '{print $2}')
+  REAL_HOME=${REAL_HOME:-/Users/$SUDO_USER}
+else
+  REAL_HOME=$HOME
+fi
+SUPPORT="$REAL_HOME/Library/Application Support/uu-enhance"
+LA="$REAL_HOME/Library/LaunchAgents"
 CACHE_ITEM="NTES-NRD-MAC#member_permission_cache_device_secret"
-ENHANCED="$HOME/Applications/UURemote-enhanced.app"
+ENHANCED="$REAL_HOME/Applications/UURemote-enhanced.app"
 OFFICIAL="/Applications/UURemote.app"
-VERGE_DIR="$HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
+VERGE_DIR="$REAL_HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
 RUNTIME_CFG="$VERGE_DIR/clash-verge.yaml"
 STATE="$SUPPORT/state"
 mkdir -p "$SUPPORT" "$LA" /tmp/uu-mitm
