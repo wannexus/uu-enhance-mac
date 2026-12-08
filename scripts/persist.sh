@@ -27,7 +27,7 @@ STATE="$SUPPORT/state"
 mkdir -p "$SUPPORT" "$LA" /tmp/uu-mitm
 export PYTHONPATH="$SUPPORT/tools/pyvendor:$ROOT/tools/pyvendor:${PYTHONPATH:-}"
 
-log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*" >>/tmp/uu-mitm/persist.log; }
+log() { local m="[$(date '+%H:%M:%S')] $*"; printf '%s\n' "$m" >>/tmp/uu-mitm/persist.log; printf '%s\n' "$m"; }
 say() { printf '%s\n' "$*"; }
 py() { command -v python3 >/dev/null 2>&1 && python3 "$@" || /usr/bin/python3 "$@"; }
 plist_id() { echo "gui/$(id -u)/$1"; }
@@ -160,12 +160,20 @@ reset_cache() {
     && log "已清会员权益缓存"
 }
 
-open_app() {
-  [ -d "$ENHANCED" ] || { log "找不到增强副本 $ENHANCED"; return 1; }
-  pgrep -f "UURemote-enhanced.app/Contents/MacOS/UURemote" >/dev/null && return 0
+restart_app() {
   pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
   launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
-  open "$ENHANCED" && log "已拉起增强版 App"
+  sleep 1
+  reset_cache
+  open_app
+}
+
+open_app() {
+  [ -d "$ENHANCED" ] || { log "找不到增强副本 $ENHANCED"; return 1; }
+  [ "${1:-}" = "force" ] || pgrep -f "UURemote-enhanced.app/Contents/MacOS/UURemote" >/dev/null && [ "${1:-}" != "force" ] && { log "App 已在运行"; return 0; }
+  pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
+  launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
+  open "$ENHANCED" 2>>/tmp/uu-mitm/open.err && log "已拉起增强版 App" || log "open 失败：$(tail -1 /tmp/uu-mitm/open.err 2>/dev/null)"
 }
 
 # ── 5. 子命令 ────────────────────────────────────────────────────────────
@@ -239,13 +247,12 @@ PLIST
 }
 
 cmd_bootstrap() {
-  log "bootstrap 开始"
+  log "bootstrap 开始 HOME=$HOME ENHANCED=$([ -d "$ENHANCED" ] && echo 有 || echo 无)"
   for _ in $(seq 1 30); do port_open "$PORT" && break; sleep 1; done
   port_open "$PORT" || log "MITM 未监听（继续，可能 443 守护接管）"
   # Clash 可能比我们先启动，重试几轮把规则注入
   for _ in $(seq 1 10); do clash_rule_on >/dev/null 2>&1 && break; sleep 3; done
-  reset_cache
-  open_app
+  restart_app
   log "bootstrap 结束"
 }
 
@@ -253,11 +260,7 @@ cmd_launch() {
   launchctl kickstart "gui/$(id -u)/com.uuenhance.mitm" 2>/dev/null
   for _ in $(seq 1 15); do port_open "$PORT" && break; sleep 1; done
   clash_rule_on >/dev/null 2>&1
-  pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
-  launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
-  sleep 1
-  reset_cache
-  open_app
+  restart_app
   log "launch 完成"
 }
 
