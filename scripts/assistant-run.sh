@@ -14,7 +14,7 @@ fi
 WORK="$UHOME/Library/Application Support/uu-enhance"
 LOG=/tmp/uu-mitm/assistant.log
 OFFICIAL="/Applications/UURemote.app"
-ENHANCED="$UHOME/Applications/UURemote-enhanced.app"
+ENHANCED="$UHOME/Applications/UU远程（增强）.app"
 mkdir -p /tmp/uu-mitm "$WORK"
 
 result() { printf '%s' "$1" >"$WORK/.result"; }

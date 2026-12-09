@@ -26,7 +26,7 @@ fi
 SUPPORT="$REAL_HOME/Library/Application Support/uu-enhance"
 LA="$REAL_HOME/Library/LaunchAgents"
 CACHE_ITEM="NTES-NRD-MAC#member_permission_cache_device_secret"
-ENHANCED="$REAL_HOME/Applications/UURemote-enhanced.app"
+ENHANCED="$REAL_HOME/Applications/UU远程（增强）.app"
 OFFICIAL="/Applications/UURemote.app"
 VERGE_DIR="$REAL_HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
 RUNTIME_CFG="$VERGE_DIR/clash-verge.yaml"
@@ -168,7 +168,7 @@ reset_cache() {
 }
 
 restart_app() {
-  pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
+  pkill -f "UU远程（增强）.app/Contents/MacOS/UURemote" 2>/dev/null
   launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
   sleep 1
   reset_cache
@@ -177,8 +177,8 @@ restart_app() {
 
 open_app() {
   [ -d "$ENHANCED" ] || { log "找不到增强副本 $ENHANCED"; return 1; }
-  [ "${1:-}" = "force" ] || pgrep -f "UURemote-enhanced.app/Contents/MacOS/UURemote" >/dev/null && [ "${1:-}" != "force" ] && { log "App 已在运行"; return 0; }
-  pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
+  [ "${1:-}" = "force" ] || pgrep -f "UU远程（增强）.app/Contents/MacOS/UURemote" >/dev/null && [ "${1:-}" != "force" ] && { log "App 已在运行"; return 0; }
+  pkill -f "UU远程（增强）.app/Contents/MacOS/UURemote" 2>/dev/null
   launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
   open "$ENHANCED" 2>>/tmp/uu-mitm/open.err && log "已拉起增强版 App" || log "open 失败：$(tail -1 /tmp/uu-mitm/open.err 2>/dev/null)"
 }
@@ -286,7 +286,7 @@ cmd_watch() {
     py "$SUPPORT/tools/patchsig.py" patch "$ENHANCED/Contents/MacOS/UURemote" >>/tmp/uu-mitm/watch.out 2>&1 || true
     codesign --force --deep --sign - --entitlements "$SUPPORT/scripts/uuenhance.entitlements" "$ENHANCED" >>/tmp/uu-mitm/watch.out 2>&1
     echo "$cur" >"$STATE"
-    pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
+    pkill -f "UU远程（增强）.app/Contents/MacOS/UURemote" 2>/dev/null
     sleep 1; reset_cache; open_app
   elif [ -z "$seen" ] && [ -n "$cur" ]; then
     echo "$cur" >"$STATE"

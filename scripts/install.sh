@@ -10,7 +10,7 @@ BAK=""
 # 打好的副本（同一个 bundle id，两份可共存，原版完全不动）。
 # 副本每次都从原版全新复制，所以不需要留备份（避免应用程序文件夹里多出同名副本）。
 if [ ! -w "$APP/Contents" ]; then
-  ALT="$HOME/Applications/UURemote-enhanced.app"
+  ALT="$HOME/Applications/UU远程（增强）.app"
   echo "目标不可写（多半是 root 装的），改用副本：${ALT}"
   rm -rf "$ALT"
   cp -R "$APP" "$ALT"

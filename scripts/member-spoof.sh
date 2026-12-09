@@ -17,7 +17,7 @@ PORT=${PORT:-8899}
 MITM_LOG=/tmp/uu-mitm/traffic.log
 VERGE_DIR="$HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
 RUNTIME_CFG="$VERGE_DIR/clash-verge.yaml"
-APP="$HOME/Applications/UURemote-enhanced.app"
+APP="$HOME/Applications/UU远程（增强）.app"
 CACHE_ITEM="NTES-NRD-MAC#member_permission_cache_device_secret"
 mkdir -p /tmp/uu-mitm
 export PYTHONPATH="$ROOT/tools/pyvendor:${PYTHONPATH:-}"
@@ -105,7 +105,7 @@ start() {
     sleep 1; mitm_running && echo "MITM 已启动 :$PORT" || echo "MITM 启动失败"
   fi
   clash_apply on
-  pkill -f "UURemote-enhanced.app/Contents/MacOS/UURemote" 2>/dev/null
+  pkill -f "UU远程（增强）.app/Contents/MacOS/UURemote" 2>/dev/null
   launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
   sleep 1
   reset_cache

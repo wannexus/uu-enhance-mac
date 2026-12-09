@@ -3,7 +3,7 @@
 set -euo pipefail
 APP=${1:-/Applications/UURemote.app}
 HID="$(dirname "$APP")/.$(basename "$APP").orig"
-ALT="$HOME/Applications/UURemote-enhanced.app"
+ALT="$HOME/Applications/UU远程（增强）.app"
 
 # 清理历史遗留：可见备份、旧版本的可见备份名
 for junk in "$APP.uu-enhance.orig" "$HID" "$ALT.uu-enhance.orig"; do

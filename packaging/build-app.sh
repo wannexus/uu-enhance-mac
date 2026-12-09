@@ -65,20 +65,26 @@ ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "UU远程 增强助手" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 
 mkdir -p "$OUT"
-rm -rf "$OUT/$NAME.app" "$OUT/UU增强助手-${VERSION}.dmg"
-ditto "$APP" "$OUT/$NAME.app"
+rm -rf "$OUT/UU增强助手-${VERSION}.dmg"
 mv "$DMG" "$OUT/"
+
+# 默认不在桌面留 .app：桌面被 Spotlight 索引，会多出一个同名图标（macOS 26+ 的
+# 「应用库」就是这么冒重复项的）。需要时加 --keep-app。
+if [ "${1:-}" = "--keep-app" ]; then
+  rm -rf "$OUT/$NAME.app"
+  ditto "$APP" "$OUT/$NAME.app"
+fi
 
 echo
 echo "产物："
-echo "  $OUT/$NAME.app"
 echo "  $OUT/UU增强助手-${VERSION}.dmg"
-du -sh "$OUT/$NAME.app" "$OUT/UU增强助手-${VERSION}.dmg" | sed 's/^/  /'
+[ -d "$OUT/$NAME.app" ] && echo "  $OUT/$NAME.app（--keep-app）"
+du -sh "$OUT"/UU增强助手-* | sed 's/^/  /'
 
 # 顺手刷新 ~/Applications 里的副本（不在 iCloud 托管目录，xattr 不会回来，签名严格校验能过）
 if [ -d "$HOME/Applications" ]; then
   rm -rf "$HOME/Applications/$NAME.app"
-  ditto "$OUT/$NAME.app" "$HOME/Applications/$NAME.app"
+  ditto "$APP" "$HOME/Applications/$NAME.app"
   echo
   echo "已刷新：$HOME/Applications/$NAME.app"
   codesign --verify --deep --strict "$HOME/Applications/$NAME.app" && echo "  严格校验通过"

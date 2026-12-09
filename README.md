@@ -27,7 +27,7 @@ bash scripts/member-spoof.sh stop     # 全还原
 ```
 
 `/Applications/UURemote.app` 属于 root 时，`install.sh` 不会去改它，而是在
-`~/Applications/UURemote-enhanced.app` 打一份副本（同一 bundle id，两份共存）。
+`~/Applications/UU远程（增强）.app` 打一份副本（同一 bundle id，两份共存）。
 
 ## 给不想碰终端的人：UU增强助手.app
 
@@ -43,6 +43,8 @@ bash scripts/member-spoof.sh stop     # 全还原
 | 完全卸载 | 清后台服务、自启、副本、缓存、CA；原版 App 不动 |
 
 装完之后「应用程序」里应该只有三项：原版 `UURemote`、增强副本 `UU远程（增强）`、`UU增强助手`。
+（macOS 26 起没有 Launchpad 了，那个带搜索框的「应用库」走的是 Spotlight / LaunchServices 索引，
+所以别在桌面放 `.app` —— 会被索引成第二个图标；`build-app.sh` 默认只把 dmg 放 `dist/`。）
 重装不会再多出副本（`install.sh` 每次从原版全新重建，备份名以点号开头，Finder 不显示）。
 
 应用本身是 ad-hoc 签名（没有苹果开发者证书），首次打开要右键 → 打开。里面已经塞齐运行期资源
@@ -87,7 +89,7 @@ bash scripts/persist.sh uninstall            # 拆掉（root 部分加 sudo 再�
 
 ```bash
 tail -f /tmp/uuenhance.log                                        # 注入日志
-bash scripts/uninstall.sh ~/Applications/UURemote-enhanced.app    # 回滚
+bash scripts/uninstall.sh ~/Applications/UU远程（增强）.app    # 回滚
 ```
 
 ## 目录

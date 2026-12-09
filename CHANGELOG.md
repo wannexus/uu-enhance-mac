@@ -12,6 +12,14 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 修复：macOS 26+「应用库」里冒出重复图标
+
+- `packaging/build-app.sh` 默认不再往桌面 `dist/` 留 `.app`（桌面被 Spotlight 索引，
+  应用库会多出一个同名图标），需要时加 `--keep-app`。
+- 增强副本目录名改成 `~/Applications/UU远程（增强）.app`（原来英文名在图标下被截断成 `UURemote-enh…`）。
+- 重命名后同步修正 `com.netease.uuremote.agent` 登录自启 plist 里的路径，否则登录自启指向已不存在的目录。
+- 清掉历史遗留：`.uu-enhance.orig` 副本、旧启动器、LaunchServices 里指向已删除路径的幽灵记录。
+
 ### 修复：安装后「应用程序」里堆出一堆同名副本
 
 - `scripts/install.sh` 不再生成可见的 `*.uu-enhance.orig` 备份：副本分支每次都从原版全新复制，
