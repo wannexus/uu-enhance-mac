@@ -50,6 +50,16 @@ bash scripts/member-spoof.sh stop     # 全还原
 应用本身是 ad-hoc 签名（没有苹果开发者证书），首次打开要右键 → 打开。里面已经塞齐运行期资源
 （`tools/`、`build/libuuenhance.dylib`、`certs/`、`scripts/`），拷到任何 Mac 上双击即可用。
 
+## 自检：一句话确认增强还在改包
+
+```bash
+bash scripts/persist.sh status      # 看最后那行「权益改写：累计 N 次，最近一次 …」
+```
+
+次数随 App 请求增长就是正常的。**清缓存只会让 App 重新拉一次会员数据，而这次拉回来的
+响应依旧被本地代理改写**，所以清完缓存的下一秒会员信息「又出现」——这是增强在生效，
+不是缓存没清掉。
+
 ## 持久化（重启 / 关终端 / 官方升级后继续生效）
 
 手动 `member-spoof.sh start` 只在当前会话有效：终端一关 MITM 就死，登录后先开 App 会读到旧的

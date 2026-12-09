@@ -64,7 +64,17 @@ do_root() {
 
 do_restart() {
   bash "$WORK/scripts/persist.sh" launch >/dev/null 2>&1
-  result "已重启增强版（顺手清了一次权益缓存）。"
+  local hits last
+  hits=$(grep -c "改写 /api/v1/user/info" /tmp/uu-mitm/traffic.log 2>/dev/null || echo 0)
+  last=$(grep "改写 /api/v1/user/info" /tmp/uu-mitm/traffic.log 2>/dev/null | tail -1 | sed 's/^\[\([0-9:]*\)\].*/\1/')
+  result "已重启增强版，并清掉了权益缓存。
+
+说明：清缓存只是让 App 重新拉一次会员数据；拉回来时本地代理会把
+member_type / 会员到期时间 等字段改写掉，所以界面上的会员信息会
+立刻「又出现」—— 这正是增强在生效，不是缓存没清掉。
+
+本次改写：${hits} 次，最近一次 ${last:-无}
+自检：点「查看当前状态」，看「权益改写」那行的次数有没有继续增长。"
 }
 
 do_status() {

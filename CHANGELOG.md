@@ -12,6 +12,13 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 新增：状态里直接看「权益改写」次数
+
+- `persist.sh status` 多一行：`权益改写  : 累计 N 次，最近一次 HH:MM:SS`，直接读 `traffic.log`
+  里 `/api/v1/user/info` 的改写记录。次数在涨 = 代理真在改包，不用靠肉眼猜。
+- 助手「重启增强版（清缓存）」的弹窗补了说明：清缓存后会员信息立刻回来是正常现象
+  （App 重新拉数据、代理再改写一次），不是缓存没清掉。
+
 ### 修复：macOS 26+「应用库」里冒出重复图标
 
 - `packaging/build-app.sh` 默认不再往桌面 `dist/` 留 `.app`（桌面被 Spotlight 索引，

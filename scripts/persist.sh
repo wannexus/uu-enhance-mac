@@ -307,6 +307,15 @@ cmd_status() {
   grep -q "uu-mitm" "$RUNTIME_CFG" 2>/dev/null && say "Clash 规则: 已注入" || say "Clash 规则: 无"
   say "增强副本  : $([ -d "$ENHANCED" ] && echo 存在 || echo 缺失)（官方版本 $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OFFICIAL/Contents/Info.plist" 2>/dev/null)，已记录 $(cat "$STATE" 2>/dev/null || echo 无)）"
   security find-generic-password -a "$CACHE_ITEM" >/dev/null 2>&1 && say "权益缓存  : 存在" || say "权益缓存  : 已清"
+  # 改写计数：直接看 MITM 有没有真的在改包，省得靠肉眼猜「会员信息为啥还在」
+  local tl=/tmp/uu-mitm/traffic.log hits last
+  hits=$(grep -c "改写 /api/v1/user/info" "$tl" 2>/dev/null || echo 0)
+  last=$(grep "改写 /api/v1/user/info" "$tl" 2>/dev/null | tail -1 | sed 's/^\[\([0-9:]*\)\].*/\1/')
+  if [ "${hits:-0}" -gt 0 ]; then
+    say "权益改写  : 累计 ${hits} 次，最近一次 ${last}"
+  else
+    say "权益改写  : 还没抓到请求（App 打开后才会出现）"
+  fi
 }
 
 cmd_uninstall() {
