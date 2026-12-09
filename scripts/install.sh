@@ -5,17 +5,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 APP=${1:-/Applications/UURemote.app}
-BAK="$APP.uu-enhance.orig"
+BAK=""
 # 系统装的应用通常属于 root，普通用户改不动。改不动就退到 ~/Applications 做一份
 # 打好的副本（同一个 bundle id，两份可共存，原版完全不动）。
+# 副本每次都从原版全新复制，所以不需要留备份（避免应用程序文件夹里多出同名副本）。
 if [ ! -w "$APP/Contents" ]; then
   ALT="$HOME/Applications/UURemote-enhanced.app"
   echo "目标不可写（多半是 root 装的），改用副本：${ALT}"
   rm -rf "$ALT"
   cp -R "$APP" "$ALT"
   APP="$ALT"
-  BAK="$APP.uu-enhance.orig"
-  rm -rf "$BAK"; cp -R "$APP" "$BAK"
+  # 启动台/Finder 里显示成「UU远程（增强）」，和原版区分
+  PL="$ALT/Contents/Info.plist"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName UU远程（增强）" "$PL" 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string UU远程（增强）" "$PL" 2>/dev/null || true
+else
+  # 原位安装要备份原版；点号开头，Finder / 启动台里不显示
+  BAK="$(dirname "$APP")/.$(basename "$APP").uu-enhance.orig"
 fi
 DYLIB="$ROOT/build/libuuenhance.dylib"
 EXP="$ROOT/scripts/uuenhance.entitlements"
@@ -23,16 +29,19 @@ EXP="$ROOT/scripts/uuenhance.entitlements"
 [ -d "$APP" ] || { echo "找不到 ${APP}"; exit 1; }
 [ -f "$DYLIB" ] || { echo "先跑 bash scripts/build.sh"; exit 1; }
 
-if [ -d "$BAK" ]; then
-  echo "已存在备份 ${BAK}（重复安装会基于备份重建）"
+if [ -n "$BAK" ]; then
+  if [ -d "$BAK" ]; then
+    echo "已存在备份 ${BAK}（重复安装会基于备份重建）"
+  else
+    echo "备份原版 -> ${BAK}"
+    cp -R "$APP" "$BAK"
+    xattr -cr "$BAK" 2>/dev/null || true
+  fi
+  echo "同步原版文件 -> 工作副本"
+  rsync -a --delete "$BAK/" "$APP/"
 else
-  echo "备份原版 -> ${BAK}"
-  cp -R "$APP" "$BAK"
-  xattr -cr "$BAK" 2>/dev/null || true
+  echo "工作副本已从原版全新重建"
 fi
-
-echo "同步原版文件 -> 工作副本"
-rsync -a --delete "$BAK/" "$APP/"
 
 echo "放入 dylib"
 mkdir -p "$APP/Contents/Frameworks"

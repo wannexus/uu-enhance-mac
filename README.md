@@ -42,6 +42,9 @@ bash scripts/member-spoof.sh stop     # 全还原
 | 加强：不依赖 Clash（需要密码） | 弹系统密码框，做 hosts + 443 守护 + 系统钥匙串三件事 |
 | 完全卸载 | 清后台服务、自启、副本、缓存、CA；原版 App 不动 |
 
+装完之后「应用程序」里应该只有三项：原版 `UURemote`、增强副本 `UU远程（增强）`、`UU增强助手`。
+重装不会再多出副本（`install.sh` 每次从原版全新重建，备份名以点号开头，Finder 不显示）。
+
 应用本身是 ad-hoc 签名（没有苹果开发者证书），首次打开要右键 → 打开。里面已经塞齐运行期资源
 （`tools/`、`build/libuuenhance.dylib`、`certs/`、`scripts/`），拷到任何 Mac 上双击即可用。
 

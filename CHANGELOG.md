@@ -12,6 +12,16 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 修复：安装后「应用程序」里堆出一堆同名副本
+
+- `scripts/install.sh` 不再生成可见的 `*.uu-enhance.orig` 备份：副本分支每次都从原版全新复制，
+  原位安装的备份改成点号开头（`.UURemote.app.uu-enhance.orig`），Finder / 启动台不显示。
+- 增强副本写 `CFBundleDisplayName = UU远程（增强）`，启动台里和原版一眼区分。
+- `scripts/uninstall.sh` 重写：连备份、旧版可见备份、`~/Applications` 副本一起清，原版未改动时明确提示。
+- `packaging/build-app.sh` 改在 `/tmp` 里编译签名（桌面开 iCloud「桌面与文档」时系统会塞
+  `com.apple.FinderInfo`，codesign 直接报 `resource fork, Finder information … not allowed` 拒签），
+  签好再 `ditto` 回 `dist/`，并顺手刷新 `~/Applications` 副本；元信息改用 `plutil -replace/-insert`。
+
 ### 新增：图形界面安装包（给不碰终端的人）
 
 - `packaging/` + `packaging/build-app.sh`：产出 `UU增强助手.app` 与 `UU增强助手-<版本>.dmg`。
