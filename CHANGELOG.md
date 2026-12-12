@@ -12,6 +12,18 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 修复：应用程序里两个包都叫「UU远程」，分不出哪个是增强版
+
+- 根因：`Contents/Resources/{en,zh-Hans}.lproj/InfoPlist.strings` 里的
+  `CFBundleDisplayName` 优先级高于 `Info.plist`，install.sh 只改了后者，所以原版和副本
+  在 Finder / 应用库 / 启动台里显示成同一个名字。
+- 修复：`install.sh` 复制副本后同时改 Info.plist 与两份本地化 `.strings`，改成
+  「UU远程（增强）」。注意这两份 `.strings` 是 UTF-16 文本，`plutil -replace` 会报
+  `Conversion to OpenStep format is not supported` 且 exit 1，只能用文本方式改。
+- 改完立刻 `lsregister -f` + `mdimport -f` 刷索引，不用登出就能看到新名字。
+- 现状：`/Applications/UURemote.app`（原版，仍叫「UU远程」）+
+  `~/Applications/UU远程（增强）.app`（增强版）——两个都在是设计如此，名字已经区分开。
+
 ### 修复：用户态日志全部搬出 root 目录（连带 8899 起不来 / open 失败）
 
 - `persist.sh` 里三个 LaunchAgent（mitm / bootstrap / watch）的输出、`open.err`、

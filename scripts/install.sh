@@ -17,8 +17,27 @@ if [ ! -w "$APP/Contents" ]; then
   APP="$ALT"
   # 启动台/Finder 里显示成「UU远程（增强）」，和原版区分
   PL="$ALT/Contents/Info.plist"
-  /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName UU远程（增强）" "$PL" 2>/dev/null \
-    || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string UU远程（增强）" "$PL" 2>/dev/null || true
+  for k in CFBundleDisplayName CFBundleName; do
+    /usr/libexec/PlistBuddy -c "Set :$k UU远程（增强）" "$PL" 2>/dev/null \
+      || /usr/libexec/PlistBuddy -c "Add :$k string UU远程（增强）" "$PL" 2>/dev/null || true
+  done
+  # 本地化 InfoPlist.strings 会盖掉 Info.plist 的显示名：不改这里，应用库/Finder 里
+  # 两个包会同时叫「UU远程」，根本分不出哪个是增强版。
+  # 注意：这些 .strings 是 UTF-16 文本，plutil -replace 不认（会报 OpenStep 转换失败），
+  # 只能按文本改。
+  for f in "$ALT/Contents/Resources/en.lproj/InfoPlist.strings" \
+           "$ALT/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"; do
+    [ -f "$f" ] || continue
+    /usr/bin/python3 - "$f" <<'PYSTR' || true
+import re, sys
+path = sys.argv[1]
+raw = open(path, "rb").read()
+text = raw.decode("utf-16")
+for key in ("CFBundleDisplayName", "CFBundleName"):
+    text = re.sub(r'("%s"\s*=\s*)"[^"]*";' % key, r'\1"UU远程（增强）";', text)
+open(path, "wb").write(text.encode("utf-16"))
+PYSTR
+  done
 else
   # 原位安装要备份原版；点号开头，Finder / 启动台里不显示
   BAK="$(dirname "$APP")/.$(basename "$APP").uu-enhance.orig"
@@ -64,3 +83,7 @@ echo "  open \"$APP\"                      # 正常启动（默认 observe 模�
 echo "  UUE_MODE=patch open \"$APP\"        # 启用已定位的功能补丁"
 echo "日志：/tmp/uuenhance.log    清点：UUE_DUMP=1 启动后写 /tmp/uuenhance-dump.txt"
 echo "卸载：bash scripts/uninstall.sh \"$APP\""
+# 改过 Info.plist / 本地化名后主动刷一次索引，Finder、应用库、启动台才会立刻改名
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ -x "$LSREG" ] && "$LSREG" -f "$APP" >/dev/null 2>&1 || true
+mdimport -f "$APP" >/dev/null 2>&1 || true
