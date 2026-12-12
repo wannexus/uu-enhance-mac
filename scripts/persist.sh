@@ -31,10 +31,13 @@ OFFICIAL="/Applications/UURemote.app"
 VERGE_DIR="$REAL_HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
 RUNTIME_CFG="$VERGE_DIR/clash-verge.yaml"
 STATE="$SUPPORT/state"
-mkdir -p "$SUPPORT" "$LA" /tmp/uu-mitm
+RUNTIME=/tmp/uu-mitm
+mkdir -p "$SUPPORT" "$LA" "$RUNTIME" 2>/dev/null || true
 export PYTHONPATH="$SUPPORT/tools/pyvendor:$ROOT/tools/pyvendor:${PYTHONPATH:-}"
 
-log() { local m="[$(date '+%H:%M:%S')] $*"; printf '%s\n' "$m" >>/tmp/uu-mitm/persist.log; printf '%s\n' "$m"; }
+log() { local m="[$(date '+%H:%M:%S')] $*"; printf '%s\n' "$m" >>"$SUPPORT/persist.log" 2>/dev/null || true; printf '%s\n' "$m"; }
+# 读 root 拥有的运行时日志：直读 → sudo -n → 空
+read_runtime_log() { local f=$1; [ -r "$f" ] && { cat "$f" 2>/dev/null; return; }; sudo -n cat "$f" 2>/dev/null; }
 say() { printf '%s\n' "$*"; }
 py() { command -v python3 >/dev/null 2>&1 && python3 "$@" || /usr/bin/python3 "$@"; }
 plist_id() { echo "gui/$(id -u)/$1"; }
@@ -249,6 +252,11 @@ PLIST
 
   # 用户态 8899 版会和 443 版抢同一条链路，root 装上后就停掉
   launchctl bootout "gui/$(id -u)/com.uuenhance.mitm" 2>/dev/null
+
+  # 运行时目录是 root 建的，放开读权限：GUI 助手要看 traffic.log 统计改写次数
+  mkdir -p "$RUNTIME"
+  chmod 755 "$RUNTIME" 2>/dev/null
+  chmod 644 "$RUNTIME"/*.log "$RUNTIME"/*.out 2>/dev/null
   say ""
   say "root 部分完成：以后不依赖 Clash、不依赖终端，开机即生效。"
 }
@@ -301,16 +309,33 @@ cmd_status() {
   sudo -n security find-certificate -c "UUEnhance" /Library/Keychains/System.keychain >/dev/null 2>&1 && ca_ok="已信任（系统钥匙串）"
   say "CA        : $ca_ok"
   launchctl print "$(plist_id com.uuenhance.mitm)" >/dev/null 2>&1 && say "MITM 常驻 : 已注册" || say "MITM 常驻 : 无"
-  port_open "$PORT" && say "MITM 端口 : $PORT 在听" || say "MITM 端口 : $PORT 没起来"
+  if port_open "$PORT"; then
+    say "MITM 端口 : $PORT 在听"
+  elif launchctl print system/com.uuenhance.mitm443 >/dev/null 2>&1; then
+    say "MITM 端口 : $PORT 未启用（443 常驻接管，正常）"
+  else
+    say "MITM 端口 : $PORT 没起来"
+  fi
   launchctl print system/com.uuenhance.mitm443 >/dev/null 2>&1 && say "443 守护  : 已注册" || say "443 守护  : 无（仍依赖 Clash 规则）"
   grep -q "uu-enhance-begin" /etc/hosts 2>/dev/null && say "hosts     : 已指向 127.0.0.1" || say "hosts     : 无"
-  grep -q "uu-mitm" "$RUNTIME_CFG" 2>/dev/null && say "Clash 规则: 已注入" || say "Clash 规则: 无"
+  if grep -q "uu-mitm" "$RUNTIME_CFG" 2>/dev/null; then
+    say "Clash 规则: 已注入"
+  elif launchctl print system/com.uuenhance.mitm443 >/dev/null 2>&1; then
+    say "Clash 规则: 不需要（走 443 常驻 + hosts）"
+  else
+    say "Clash 规则: 无"
+  fi
   say "增强副本  : $([ -d "$ENHANCED" ] && echo 存在 || echo 缺失)（官方版本 $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OFFICIAL/Contents/Info.plist" 2>/dev/null)，已记录 $(cat "$STATE" 2>/dev/null || echo 无)）"
   security find-generic-password -a "$CACHE_ITEM" >/dev/null 2>&1 && say "权益缓存  : 存在" || say "权益缓存  : 已清"
   # 改写计数：直接看 MITM 有没有真的在改包，省得靠肉眼猜「会员信息为啥还在」
-  local tl=/tmp/uu-mitm/traffic.log hits last
-  hits=$(grep -c "改写 /api/v1/user/info" "$tl" 2>/dev/null || echo 0)
-  last=$(grep "改写 /api/v1/user/info" "$tl" 2>/dev/null | tail -1 | sed 's/^\[\([0-9:]*\)\].*/\1/')
+  local tl="$RUNTIME/traffic.log" body hits last
+  body=$(read_runtime_log "$tl")
+  hits=$(printf '%s\n' "$body" | grep -c "改写 /api/v1/user/info" || true)
+  last=$(printf '%s\n' "$body" | grep "改写 /api/v1/user/info" | tail -1 | sed 's/^\[\([0-9:]*\)\].*/\1/')
+  if [ -z "$body" ]; then
+    say "权益改写  : 日志不可读（${tl}，root 所有；用 sudo bash scripts/persist.sh status 再看）"
+    return 0
+  fi
   if [ "${hits:-0}" -gt 0 ]; then
     say "权益改写  : 累计 ${hits} 次，最近一次 ${last}"
   else

@@ -6,7 +6,28 @@
 import base64, json, os, re, socket, ssl, sys, threading, time
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8899
+LOG_DIR = os.path.dirname(os.environ.get("UUE_MITM_LOG", "/tmp/uu-mitm/traffic.log")) or "/tmp/uu-mitm"
 LOG = open(os.environ.get("UUE_MITM_LOG", "/tmp/uu-mitm/traffic.log"), "a", buffering=1)
+
+
+def relax_perms():
+    """日志目录可能是 root 建的 0700/0744，普通用户读不到就统计不了改写次数。
+    443 守护以 root 跑，顺手把目录与日志放开到可读。"""
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        os.chmod(LOG_DIR, 0o755)
+        for name in os.listdir(LOG_DIR):
+            if name.endswith((".log", ".out")):
+                try:
+                    os.chmod(os.path.join(LOG_DIR, name), 0o644)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+if os.geteuid() == 0:
+    relax_perms()
 UPSTREAM_IP = os.environ.get("UUE_UPSTREAM_IP", "112.13.123.98")
 LISTEN_PORT = 8899
 DNS_SERVERS = [x for x in os.environ.get("UUE_DNS", "223.5.5.5,119.29.29.29").split(",") if x]

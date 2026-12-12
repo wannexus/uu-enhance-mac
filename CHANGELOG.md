@@ -12,6 +12,23 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 修复：助手「点什么都是同一段旧文字」
+
+- 根因：`assistant-run.sh` 把运行日志写 `/tmp/uu-mitm/assistant.log`，而这个目录是 443 守护
+  以 root 建的（`drwxr--r-- root:wheel`）。普通用户追加日志失败时，`main ... >>"$LOG"`
+  的重定向错误会让 bash 在**执行 main 之前**就退出，于是 `.result` 保留上一次「已加强…」
+  的内容，最后一个 `cat` 再把它读出来 —— 无论点哪一项，弹窗都是同一段旧文本。
+- 修复三处：
+  1. 日志改到 `~/Library/Application Support/uu-enhance/assistant.log`（用户可写），
+     `main` 外层加 `|| true`，日志写不了也不影响派发；
+  2. 每次调用先 `rm -f .result`，跑完为空就输出「操作没有产出结果」+ 日志路径，
+     不可能再把上一次的结果当成这次的；
+  3. 读 `traffic.log`（root 所有）统一走 `read_runtime_log()`：直读 → `sudo -n` → 给提示。
+- 顺带：443 守护启动时 `relax_perms()` 把 `/tmp/uu-mitm` 放开到 755、日志 644，用户态
+  助手才统计得到改写次数；`persist.sh root-install` 收尾也做同样的 chmod。
+- 状态文案：443 常驻接管时，`MITM 端口 / Clash 规则` 不再显示「没起来 / 无」，改显示
+  「未启用（443 常驻接管，正常）」「不需要（走 443 常驻 + hosts）」。
+
 ### 新增：状态里直接看「权益改写」次数
 
 - `persist.sh status` 多一行：`权益改写  : 累计 N 次，最近一次 HH:MM:SS`，直接读 `traffic.log`
