@@ -12,6 +12,14 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 新增：`scripts/netcheck.sh`（远程卡顿现场体检）
+
+- `bash scripts/netcheck.sh <被控端IP>`：一次给出本机 Wi-Fi（信号/噪声/速率）、
+  网关丢包、公网丢包、到被控端的路由跨网点，并按「哪一段开始丢」给判读结论。
+- 被控端屏蔽 ICMP 时会显示 100% 不回包，脚本明确标注这不代表链路断，以 App 面板为准。
+- README 补判读表：网关丢=本机 Wi-Fi/路由器；公网丢=运营商出口；公网干净但到对端丢=
+  跨网互联（移动↔电信）；全段干净仍卡=被控端上行/编码设置。
+
 ### 修复：应用程序里两个包都叫「UU远程」，分不出哪个是增强版
 
 - 根因：`Contents/Resources/{en,zh-Hans}.lproj/InfoPlist.strings` 里的
