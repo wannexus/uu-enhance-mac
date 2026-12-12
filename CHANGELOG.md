@@ -12,6 +12,16 @@
 - `~/Applications/启动 UU远程（增强）.app`：AppleScript 启动器，先清权益缓存再开 App。
 - 顺带把 Clash Verge 的 `enable_auto_launch` 置 true。
 
+### 修复：用户态日志全部搬出 root 目录（连带 8899 起不来 / open 失败）
+
+- `persist.sh` 里三个 LaunchAgent（mitm / bootstrap / watch）的输出、`open.err`、
+  `clash-verge.orig.yaml` 原来都写 `/tmp/uu-mitm`（443 守护以 root 建的 744 目录）。
+  普通用户写不进去的后果是连锁的：MITM 8899 起不来、`open` 直接被重定向错误打断、
+  `launch` 变成「已拉起」其实没拉起。
+- 现在用户态一律写 `~/Library/Application Support/uu-enhance/logs/`（`$ULOG`），
+  并给 8899 的 agent 设 `UUE_MITM_LOG=$ULOG/traffic.log`；`/tmp/uu-mitm` 只留给 root 的 443 守护。
+- `status` 读改写次数：先读 `$ULOG/traffic.log`（一定可读），再退到 root 目录那份。
+
 ### 修复：助手「点什么都是同一段旧文字」
 
 - 根因：`assistant-run.sh` 把运行日志写 `/tmp/uu-mitm/assistant.log`，而这个目录是 443 守护

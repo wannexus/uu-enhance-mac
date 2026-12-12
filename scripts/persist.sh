@@ -31,8 +31,9 @@ OFFICIAL="/Applications/UURemote.app"
 VERGE_DIR="$REAL_HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
 RUNTIME_CFG="$VERGE_DIR/clash-verge.yaml"
 STATE="$SUPPORT/state"
-RUNTIME=/tmp/uu-mitm
-mkdir -p "$SUPPORT" "$LA" "$RUNTIME" 2>/dev/null || true
+RUNTIME=/tmp/uu-mitm                    # 443 守护（root）用的运行时目录
+ULOG="$SUPPORT/logs"                    # 用户态日志：自己可写，绝不落在 root 目录里
+mkdir -p "$SUPPORT" "$LA" "$RUNTIME" "$ULOG" 2>/dev/null || true
 export PYTHONPATH="$SUPPORT/tools/pyvendor:$ROOT/tools/pyvendor:${PYTHONPATH:-}"
 
 log() { local m="[$(date '+%H:%M:%S')] $*"; printf '%s\n' "$m" >>"$SUPPORT/persist.log" 2>/dev/null || true; printf '%s\n' "$m"; }
@@ -85,13 +86,14 @@ agent_mitm() {
   <key>EnvironmentVariables</key><dict>
     <key>UUE_BIND</key><string>127.0.0.1</string>
     <key>UUE_CERT_DIR</key><string>$SUPPORT/certs</string>
+    <key>UUE_MITM_LOG</key><string>$ULOG/traffic.log</string>
     <key>PYTHONPATH</key><string>$SUPPORT/tools/pyvendor</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>
-  <key>StandardOutPath</key><string>/tmp/uu-mitm/mitm.out</string>
-  <key>StandardErrorPath</key><string>/tmp/uu-mitm/mitm.out</string>
+  <key>StandardOutPath</key><string>$ULOG/mitm.out</string>
+  <key>StandardErrorPath</key><string>$ULOG/mitm.out</string>
 </dict></plist>
 PLIST
 )"
@@ -107,8 +109,8 @@ agent_bootstrap() {
     <string>/bin/bash</string><string>$SUPPORT/scripts/persist.sh</string><string>bootstrap</string>
   </array>
   <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>/tmp/uu-mitm/persist.out</string>
-  <key>StandardErrorPath</key><string>/tmp/uu-mitm/persist.out</string>
+  <key>StandardOutPath</key><string>$ULOG/persist.out</string>
+  <key>StandardErrorPath</key><string>$ULOG/persist.out</string>
 </dict></plist>
 PLIST
 )"
@@ -125,8 +127,8 @@ agent_watch() {
   </array>
   <key>RunAtLoad</key><true/>
   <key>StartInterval</key><integer>900</integer>
-  <key>StandardOutPath</key><string>/tmp/uu-mitm/watch.out</string>
-  <key>StandardErrorPath</key><string>/tmp/uu-mitm/watch.out</string>
+  <key>StandardOutPath</key><string>$ULOG/watch.out</string>
+  <key>StandardErrorPath</key><string>$ULOG/watch.out</string>
 </dict></plist>
 PLIST
 )"
@@ -139,7 +141,7 @@ clash_rule_on() {
   local sock; sock=$(clash_socket)
   [ -n "$sock" ] || return 1
   grep -q "uu-mitm" "$RUNTIME_CFG" 2>/dev/null && return 0
-  cp "$RUNTIME_CFG" /tmp/uu-mitm/clash-verge.orig.yaml 2>/dev/null
+  cp "$RUNTIME_CFG" "$ULOG/clash-verge.orig.yaml" 2>/dev/null
   py - "$RUNTIME_CFG" "$PORT" <<'PY'
 import sys, yaml
 p, port = sys.argv[1], int(sys.argv[2])
@@ -183,7 +185,11 @@ open_app() {
   [ "${1:-}" = "force" ] || pgrep -f "UU远程（增强）.app/Contents/MacOS/UURemote" >/dev/null && [ "${1:-}" != "force" ] && { log "App 已在运行"; return 0; }
   pkill -f "UU远程（增强）.app/Contents/MacOS/UURemote" 2>/dev/null
   launchctl bootout "gui/$(id -u)/com.netease.uuremote.agent" 2>/dev/null
-  open "$ENHANCED" 2>>/tmp/uu-mitm/open.err && log "已拉起增强版 App" || log "open 失败：$(tail -1 /tmp/uu-mitm/open.err 2>/dev/null)"
+  if open "$ENHANCED" 2>"$ULOG/open.err"; then
+    log "已拉起增强版 App"
+  else
+    log "open 失败：$(tail -1 "$ULOG/open.err" 2>/dev/null)"
+  fi
 }
 
 # ── 5. 子命令 ────────────────────────────────────────────────────────────
@@ -200,7 +206,7 @@ cmd_install() {
   fi
   agent_mitm; agent_bootstrap; agent_watch
   clash_autostart
-  sleep 2; port_open "$PORT" && say "MITM 常驻正常（127.0.0.1:${PORT}）" || say "MITM 还没起来，看 /tmp/uu-mitm/mitm.out"
+  sleep 2; port_open "$PORT" && say "MITM 常驻正常（127.0.0.1:${PORT}）" || say "MITM 还没起来，看 $ULOG/mitm.out"
   say ""
   say "用户态持久化已装好：开机/登录后自动起 MITM、注规则、清缓存、拉 App。"
   say "想彻底不依赖 Clash，再执行一次（需要输密码）："
@@ -328,8 +334,12 @@ cmd_status() {
   say "增强副本  : $([ -d "$ENHANCED" ] && echo 存在 || echo 缺失)（官方版本 $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$OFFICIAL/Contents/Info.plist" 2>/dev/null)，已记录 $(cat "$STATE" 2>/dev/null || echo 无)）"
   security find-generic-password -a "$CACHE_ITEM" >/dev/null 2>&1 && say "权益缓存  : 存在" || say "权益缓存  : 已清"
   # 改写计数：直接看 MITM 有没有真的在改包，省得靠肉眼猜「会员信息为啥还在」
-  local tl="$RUNTIME/traffic.log" body hits last
+  local tl="$ULOG/traffic.log" body hits last
   body=$(read_runtime_log "$tl")
+  if [ -z "$body" ]; then
+    tl="$RUNTIME/traffic.log"
+    body=$(read_runtime_log "$tl")
+  fi
   hits=$(printf '%s\n' "$body" | grep -c "改写 /api/v1/user/info" || true)
   last=$(printf '%s\n' "$body" | grep "改写 /api/v1/user/info" | tail -1 | sed 's/^\[\([0-9:]*\)\].*/\1/')
   if [ -z "$body" ]; then
